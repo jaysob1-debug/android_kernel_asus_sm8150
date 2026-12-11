@@ -8,14 +8,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout Kernel ASUS
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Download ZyC Clang Toolchain
         run: |
@@ -24,7 +24,13 @@ jobs:
           API_URL=$(printf "https://%s.%s/repos/ZyCromerZ/Clang/releases/latest" "api" "github.com")
           LATEST_URL=$(curl -s "$API_URL" | grep "browser_download_url.*tar.gz" | cut -d '"' -f 4 | head -n 1)
           wget -q "$LATEST_URL" -O clang.tar.gz
-          tar -xzf clang.tar.gz
+          tar -xzf clang.tar.gz --strip-components=1 || tar -xzf clang.tar.gz
+          if [ ! -f "$HOME/clang/bin/clang" ]; then
+            CLANG_BIN=$(find $HOME/clang -name "clang" -type f | head -n 1)
+            CLANG_DIR=$(dirname $(dirname "$CLANG_BIN"))
+            cp -rn "$CLANG_DIR"/* $HOME/clang/
+          fi
+          $HOME/clang/bin/clang --version
 
       - name: Upstream to 4.14.357 from LineageOS qcom_sm8150
         run: |
@@ -64,10 +70,14 @@ jobs:
           make O=out $DEFCONFIG
           make -j$(nproc --all) O=out \
             CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            LLVM=1 \
-            LLVM_IAS=1
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip
 
       - name: Package with AnyKernel3
         run: |
@@ -81,7 +91,7 @@ jobs:
           zip -r9 ../KernelSU-Next-I001D-4.14.357-perf.zip * -x .git README.md *placeholder
 
       - name: Upload Kernel Zip
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: KernelSU-Next-I001D-4.14.357-perf
           path: KernelSU-Next-I001D-4.14.357-perf.zip
