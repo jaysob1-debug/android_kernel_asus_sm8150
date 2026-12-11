@@ -10,15 +10,10 @@ jobs:
       - name: Checkout Kernel ASUS
         uses: actions/checkout@v4
 
-      - name: Install Dependencies & Clang 16
+      - name: Install Dependencies & Clang
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 wget unzip zip zstd
-          mkdir -p $HOME/clang
-          cd $HOME/clang
-          wget -q https://github.com
-          tar -xf Clang-16.0.6-20230715.tar.gz
-          rm -f Clang-16.0.6-20230715.tar.gz
+          sudo apt-get install -y bc bison build-essential ccache clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi curl flex git libssl-dev libncurses5-dev lz4 python3 wget unzip zip zstd
 
       - name: Upstream to 4.14.357
         run: |
@@ -44,7 +39,6 @@ jobs:
         run: |
           export ARCH=arm64
           export SUBARCH=arm64
-          export PATH="$HOME/clang/bin:$PATH"
           make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
