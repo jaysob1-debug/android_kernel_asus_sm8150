@@ -1,0 +1,83 @@
+name: Build KernelSU-Next ROG Phone 2 (4.14.357-perf)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Kernel ASUS
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
+
+      - name: Download ZyC Clang Toolchain
+        run: |
+          mkdir -p $HOME/clang
+          cd $HOME/clang
+          LATEST_URL=$(curl -s https://github.com | grep "browser_download_url.*tar.gz" | cut -d '"' -f 4 | head -n 1)
+          wget -q "$LATEST_URL" -O clang.tar.gz
+          tar -xzf clang.tar.gz
+
+      - name: Upstream to 4.14.357 from LineageOS qcom_sm8150
+        run: |
+          git config user.name "Builder"
+          git config user.email "builder@github.com"
+          git remote add qcom https://github.com
+          git fetch qcom lineage-20 --depth=1
+          git merge FETCH_HEAD --no-edit -X ours || true
+          sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
+          sed -i 's/^EXTRAVERSION = .*/EXTRAVERSION =/' Makefile
+
+      - name: Integrate KernelSU-Next
+        run: |
+          curl -LSs "https://githubusercontent.com" | bash -s next
+
+      - name: Configure Defconfig
+        run: |
+          if [ -f "arch/arm64/configs/I001D_defconfig" ]; then
+            DEFCONFIG="I001D_defconfig"
+          elif [ -f "arch/arm64/configs/vendor/I001D_defconfig" ]; then
+            DEFCONFIG="vendor/I001D_defconfig"
+          else
+            DEFCONFIG="vendor/sm8150-perf_defconfig"
+          fi
+          echo "DEFCONFIG=$DEFCONFIG" >> $GITHUB_ENV
+          echo "CONFIG_KPROBES=n" >> arch/arm64/configs/$DEFCONFIG
+          echo "CONFIG_MODULE_SIG_FORCE=n" >> arch/arm64/configs/$DEFCONFIG
+          echo 'CONFIG_LOCALVERSION="-perf"' >> arch/arm64/configs/$DEFCONFIG
+
+      - name: Compile Kernel
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          make O=out $DEFCONFIG
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM=1 \
+            LLVM_IAS=1
+
+      - name: Package with AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com AnyKernel3
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          [ -f out/arch/arm64/boot/dtbo.img ] && cp out/arch/arm64/boot/dtbo.img AnyKernel3/
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
+          cd AnyKernel3
+          zip -r9 ../KernelSU-Next-I001D-4.14.357-perf.zip * -x .git README.md *placeholder
+
+      - name: Upload Kernel Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: KernelSU-Next-I001D-4.14.357-perf
+          path: KernelSU-Next-I001D-4.14.357-perf.zip
