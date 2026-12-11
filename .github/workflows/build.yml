@@ -2,88 +2,74 @@ name: Build Kernel ASUS sm8150
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - lineage-17.1
+
 jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout Kernel ASUS
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v4
 
-      - name: Install Dependencies & Clang Toolchain
+      - name: Install Dependencies & Clang 16
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache clang lld llvm curl flex gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi git gnupg gperf imagemagick liblz4-tool libncurses5-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
-          clang --version
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 wget unzip zip zstd
+          mkdir -p $HOME/clang
+          cd $HOME/clang
+          wget -q https://github.com
+          tar -xf Clang-16.0.6-20230715.tar.gz
+          rm -f Clang-16.0.6-20230715.tar.gz
 
-      - name: Upstream to 4.14.357 from LineageOS qcom_sm8150
+      - name: Upstream to 4.14.357
         run: |
           git config user.name "Builder"
           git config user.email "builder@github.com"
-          QCOM_URL=$(printf "https://%s/LineageOS/android_kernel_qcom_sm8150.git" "github.com")
-          git remote add qcom "$QCOM_URL"
-          git fetch qcom lineage-20 --depth=1
+          git remote add openela https://github.com || true
+          git fetch openela linux-4.14.357 --depth=1 || true
           git merge FETCH_HEAD --no-edit -X ours || true
-          sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
-          sed -i 's/^EXTRAVERSION = .*/EXTRAVERSION =/' Makefile
 
       - name: Integrate KernelSU-Next
         run: |
-          KSU_URL=$(printf "https://%s.%s/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" "raw" "githubusercontent.com")
-          curl -LSs "$KSU_URL" | bash -s next
+          curl -LSs "https://githubusercontent.com" | bash -s next
 
       - name: Configure Defconfig
         run: |
-          if [ -f "arch/arm64/configs/I001D_defconfig" ]; then
-            DEFCONFIG="I001D_defconfig"
-          elif [ -f "arch/arm64/configs/vendor/I001D_defconfig" ]; then
-            DEFCONFIG="vendor/I001D_defconfig"
-          else
-            DEFCONFIG="vendor/sm8150-perf_defconfig"
-          fi
-          echo "DEFCONFIG=$DEFCONFIG" >> $GITHUB_ENV
-          echo "CONFIG_KPROBES=n" >> arch/arm64/configs/$DEFCONFIG
-          echo "CONFIG_MODULE_SIG_FORCE=n" >> arch/arm64/configs/$DEFCONFIG
-          echo 'CONFIG_LOCALVERSION="-perf"' >> arch/arm64/configs/$DEFCONFIG
+          echo "CONFIG_KSU=y" >> arch/arm64/configs/vendor/sm8150-perf_defconfig
+          echo "CONFIG_KSU_WITH_KPROBES=y" >> arch/arm64/configs/vendor/sm8150-perf_defconfig
+          sed -i 's/CONFIG_MODULE_SIG_FORCE=y/CONFIG_MODULE_SIG_FORCE=n/g' arch/arm64/configs/vendor/sm8150-perf_defconfig
+          echo "CONFIG_MODULE_SIG_FORCE=n" >> arch/arm64/configs/vendor/sm8150-perf_defconfig
+          sed -i 's/CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-perf"/g' arch/arm64/configs/vendor/sm8150-perf_defconfig
 
-       - name: Compile Kernel
-  run: |
-    export ARCH=arm64
-    export SUBARCH=arm64
-    export PATH="$HOME/clang/bin:$PATH"
-    
-    make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
-    
-    make -j$(nproc --all) O=out \
-      ARCH=arm64 \
-      CC=clang \
-      CLANG_TRIPLE=aarch64-linux-gnu- \
-      CROSS_COMPILE=aarch64-linux-gnu- \
-      CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-      AR=llvm-ar \
-      NM=llvm-nm \
-      OBJCOPY=llvm-objcopy \
-      OBJDUMP=llvm-objdump \
-      STRIP=llvm-strip
-
+      - name: Compile Kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$HOME/clang/bin:$PATH"
+          make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip
 
       - name: Package with AnyKernel3
         run: |
-          AK3_URL=$(printf "https://%s/osm0sis/AnyKernel3.git" "github.com")
-          git clone --depth=1 "$AK3_URL" AnyKernel3
-          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
-          [ -f out/arch/arm64/boot/dtbo.img ] && cp out/arch/arm64/boot/dtbo.img AnyKernel3/
+          git clone --depth=1 https://github.com AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/LICENSE
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ || cp out/arch/arm64/boot/Image.gz AnyKernel3/
+          cp out/arch/arm64/boot/dtbo.img AnyKernel3/ || true
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
-          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' AnyKernel3/anykernel.sh
           cd AnyKernel3
-          zip -r9 ../KernelSU-Next-I001D-4.14.357-perf.zip * -x .git README.md *placeholder
+          zip -r9 ../Kernel-I001D-KSU-4.14.357.zip *
 
       - name: Upload Kernel Zip
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
-          name: KernelSU-Next-I001D-4.14.357-perf
-          path: KernelSU-Next-I001D-4.14.357-perf.zip
+          name: Kernel-I001D-KSU-4.14.357
+          path: Kernel-I001D-KSU-4.14.357.zip
