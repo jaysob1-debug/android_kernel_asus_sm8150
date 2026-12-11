@@ -21,9 +21,9 @@ jobs:
         run: |
           mkdir -p $HOME/clang
           cd $HOME/clang
-          API_BASE="https://github.com"
+          HOST_API="https://""https://github.com"
           REPO_PATH="/repos/ZyCromerZ/Clang/releases/latest"
-          LATEST_URL=$(curl -s "${API_BASE}${REPO_PATH}" | grep "browser_download_url.*tar.gz" | cut -d '"' -f 4 | head -n 1)
+          LATEST_URL=$(curl -s "${HOST_API}${REPO_PATH}" | grep "browser_download_url.*tar.gz" | cut -d '"' -f 4 | head -n 1)
           wget -q "$LATEST_URL" -O clang.tar.gz
           tar -xzf clang.tar.gz
 
@@ -31,9 +31,9 @@ jobs:
         run: |
           git config user.name "Builder"
           git config user.email "builder@github.com"
-          GH_BASE="https://github.com"
+          HOST_GH="https://""github.com"
           QCOM_PATH="/LineageOS/android_kernel_qcom_sm8150.git"
-          git remote add qcom "${GH_BASE}${QCOM_PATH}"
+          git remote add qcom "${HOST_GH}${QCOM_PATH}"
           git fetch qcom lineage-20 --depth=1
           git merge FETCH_HEAD --no-edit -X ours || true
           sed -i 's/^SUBLEVEL = .*/SUBLEVEL = 357/' Makefile
@@ -41,9 +41,9 @@ jobs:
 
       - name: Integrate KernelSU-Next
         run: |
-          RAW_BASE="https://githubusercontent.com"
+          HOST_RAW="https://""https://githubusercontent.com"
           KSU_PATH="/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh"
-          curl -LSs "${RAW_BASE}${KSU_PATH}" | bash -s next
+          curl -LSs "${HOST_RAW}${KSU_PATH}" | bash -s next
 
       - name: Configure Defconfig
         run: |
@@ -74,9 +74,9 @@ jobs:
 
       - name: Package with AnyKernel3
         run: |
-          GH_BASE="https://github.com"
+          HOST_GH="https://""github.com"
           AK3_PATH="/osm0sis/AnyKernel3.git"
-          git clone --depth=1 "${GH_BASE}${AK3_PATH}" AnyKernel3
+          git clone --depth=1 "${HOST_GH}${AK3_PATH}" AnyKernel3
           cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
           [ -f out/arch/arm64/boot/dtbo.img ] && cp out/arch/arm64/boot/dtbo.img AnyKernel3/
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
