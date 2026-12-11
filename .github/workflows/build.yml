@@ -17,19 +17,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
 
-      - name: Download ZyC Clang Toolchain
+      - name: Download AOSP Clang Toolchain
         run: |
           mkdir -p $HOME/clang
           cd $HOME/clang
-          API_URL=$(printf "https://%s.%s/repos/ZyCromerZ/Clang/releases/latest" "api" "github.com")
-          LATEST_URL=$(curl -s "$API_URL" | grep "browser_download_url.*tar.gz" | cut -d '"' -f 4 | head -n 1)
-          wget -q "$LATEST_URL" -O clang.tar.gz
-          tar -xzf clang.tar.gz --strip-components=1 || tar -xzf clang.tar.gz
-          if [ ! -f "$HOME/clang/bin/clang" ]; then
-            CLANG_BIN=$(find $HOME/clang -name "clang" -type f | head -n 1)
-            CLANG_DIR=$(dirname $(dirname "$CLANG_BIN"))
-            cp -rn "$CLANG_DIR"/* $HOME/clang/
-          fi
+          AOSP_URL=$(printf "https://%s.%s/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r487747c.tar.gz" "android" "googlesource.com")
+          wget -q "$AOSP_URL" -O clang.tar.gz
+          tar -xzf clang.tar.gz
           $HOME/clang/bin/clang --version
 
       - name: Upstream to 4.14.357 from LineageOS qcom_sm8150
