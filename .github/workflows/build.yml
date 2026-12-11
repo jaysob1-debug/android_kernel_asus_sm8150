@@ -1,8 +1,10 @@
-name: Build KernelSU-Next ROG Phone 2 (4.14.357-perf)
+name: Build Kernel ASUS sm8150
 
 on:
   workflow_dispatch:
-
+  push:
+    branches:
+      - lineage-17.1
 jobs:
   build:
     runs-on: ubuntu-22.04
