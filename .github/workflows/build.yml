@@ -12,19 +12,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Clang Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
-
-      - name: Download AOSP Clang Toolchain
-        run: |
-          mkdir -p $HOME/clang
-          cd $HOME/clang
-          AOSP_URL=$(printf "https://%s.%s/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r487747c.tar.gz" "android" "googlesource.com")
-          wget -q "$AOSP_URL" -O clang.tar.gz
-          tar -xzf clang.tar.gz
-          $HOME/clang/bin/clang --version
+          sudo apt-get install -y bc bison build-essential ccache clang lld llvm curl flex g++-multilib gcc-multilib gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 wget
+          clang --version
 
       - name: Upstream to 4.14.357 from LineageOS qcom_sm8150
         run: |
@@ -58,7 +50,6 @@ jobs:
 
       - name: Compile Kernel
         run: |
-          export PATH="$HOME/clang/bin:$PATH"
           export ARCH=arm64
           export SUBARCH=arm64
           make O=out $DEFCONFIG
