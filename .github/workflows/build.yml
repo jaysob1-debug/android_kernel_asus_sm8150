@@ -10,22 +10,31 @@ jobs:
       - name: Checkout Kernel ASUS
         uses: actions/checkout@v4
 
-      - name: Install Dependencies & Clang
+      - name: Install Dependencies & Clang 12
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi curl flex git libssl-dev libncurses5-dev lz4 python3 wget unzip zip zstd
+          sudo apt-get install -y bc bison build-essential ccache clang-12 lld-12 llvm-12 gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi curl flex git libssl-dev libncurses5-dev lz4 python3 wget unzip zip zstd
+          sudo ln -sf /usr/bin/clang-12 /usr/bin/clang
+          sudo ln -sf /usr/bin/ld.lld-12 /usr/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-ar-12 /usr/bin/llvm-ar
+          sudo ln -sf /usr/bin/llvm-nm-12 /usr/bin/llvm-nm
+          sudo ln -sf /usr/bin/llvm-objcopy-12 /usr/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-objdump-12 /usr/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-strip-12 /usr/bin/llvm-strip
 
       - name: Upstream to 4.14.357
         run: |
           git config user.name "Builder"
           git config user.email "builder@github.com"
-          git remote add openela https://github.com || true
+          REPO_LTS="https://github.com"
+          git remote add openela "$REPO_LTS" || true
           git fetch openela linux-4.14.357 --depth=1 || true
           git merge FETCH_HEAD --no-edit -X ours || true
 
       - name: Integrate KernelSU-Next
         run: |
-          curl -LSs "https://githubusercontent.com" | bash -s next
+          KSU_URL="https://githubusercontent.com"
+          curl -LSs "$KSU_URL" | bash -s next
 
       - name: Configure Defconfig
         run: |
@@ -43,6 +52,7 @@ jobs:
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
             CC=clang \
+            LD=ld.lld \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
@@ -54,7 +64,8 @@ jobs:
 
       - name: Package with AnyKernel3
         run: |
-          git clone --depth=1 https://github.com AnyKernel3
+          AK3_URL="https://github.com"
+          git clone --depth=1 "$AK3_URL" AnyKernel3
           rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/LICENSE
           cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ || cp out/arch/arm64/boot/Image.gz AnyKernel3/
           cp out/arch/arm64/boot/dtbo.img AnyKernel3/ || true
