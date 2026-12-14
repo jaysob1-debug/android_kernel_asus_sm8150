@@ -1,0 +1,66 @@
+name: Build ROG2 Kernel (No-CFI for APatch)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Cek Ruang Disk & Install Dependensi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 zip wget
+
+      - name: Checkout Source Kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update Kernel ke Linux 4.14.357 LTS (OpenELA)
+        run: |
+          git config user.name "Builder"
+          git config user.email "builder@github.com"
+          git remote add openela https://github.com
+          git fetch openela linux-4.14.y --depth=1
+          git merge --allow-unrelated-histories -X ours openela/linux-4.14.y -m "Merge 4.14.357" || true
+
+      - name: Download Proton Clang Toolchain
+        run: |
+          git clone --depth=1 https://github.com clang
+
+      - name: Konfigurasi Defconfig & Matikan CFI
+        run: |
+          make O=out ARCH=arm64 vendor/sm8150-perf_defconfig
+          ./scripts/config --file out/.config \
+            -d CFI_CLANG \
+            -d CFI_CLANG_SHADOW \
+            -d CFI_PERMISSIVE \
+            -d SHADOW_CALL_STACK \
+            -d MODULE_SIG_FORCE \
+            -e KALLSYMS \
+            -e KALLSYMS_ALL
+          make O=out ARCH=arm64 olddefconfig
+
+      - name: Compile Kernel
+        run: |
+          export PATH="$PWD/clang/bin:$PATH"
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+
+      - name: Kemas dengan AnyKernel3
+        run: |
+          git clone --depth=1 https://github.com
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
+          cd AnyKernel3 && zip -r9 ../Kernel-ROG2-NoCFI.zip * -x .git README.md *placeholder
+
+      - name: Upload Hasil Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kernel-ROG2-NoCFI
+          path: Kernel-ROG2-NoCFI.zip
